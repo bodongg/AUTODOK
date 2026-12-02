@@ -24,6 +24,27 @@ var payment = DataStore.PaymentList().Single(item => item.RentalID == rental.Ren
 Check(payment.Status == "Pending" && payment.Amount == rental.TotalAmount,
     "Booking creates a pending payment for the rental total.");
 
+DataStore.ReturnCar(rental.RentalID);
+var returned = DataStore.FindRental(rental.RentalID);
+Check(returned is { Status: "Completed", ReturnDate: not null },
+    "Returning a car completes the rental and records a return time.");
+Check(DataStore.FindCar(car.CarID)?.Status == "Available",
+    "Returning a car makes it available for a new booking.");
+
+DataStore.RecordPayment(payment.PaymentID);
+Check(DataStore.PaymentList().Single(item => item.PaymentID == payment.PaymentID)
+    is { Status: "Paid", PaidDate: not null }, "Recording payment marks it paid and dates the record.");
+
+var cancelled = DataStore.BookCar(car.CarID, "Smoke Check", "09000000001", "DEMO-123",
+    pickup, pickup.AddDays(1), "Davao City", "Davao City", false, "Cash");
+DataStore.CancelRental(cancelled.RentalID);
+Check(DataStore.FindRental(cancelled.RentalID)?.Status == "Cancelled",
+    "Cancelling records the rental status.");
+Check(DataStore.FindCar(car.CarID)?.Status == "Available",
+    "Cancelling releases the car.");
+Check(DataStore.PaymentList().Single(item => item.RentalID == cancelled.RentalID).Status == "Cancelled",
+    "Cancelling also cancels the pending payment.");
+
 Console.WriteLine("AUTODOK smoke checks passed.");
 
 static void Check(bool condition, string message)
